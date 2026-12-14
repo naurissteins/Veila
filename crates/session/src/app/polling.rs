@@ -91,14 +91,13 @@ impl Running {
             }
             while let Some(signal) = signals.read_signal()? {
                 match Signal::try_from(signal.ssi_signo as i32) {
-                    Ok(Signal::SIGCHLD) => {
+                    Ok(Signal::SIGCHLD)
                         if self
                             .logger
                             .as_mut()
-                            .is_some_and(crate::logging::LogChild::reap)
-                        {
-                            self.logger = None;
-                        }
+                            .is_some_and(crate::logging::LogChild::reap) =>
+                    {
+                        self.logger = None;
                     }
                     Ok(Signal::SIGHUP) => self.reload(),
                     Ok(Signal::SIGTERM) => tracing::info!(
