@@ -604,6 +604,9 @@ impl ShellState {
         }
 
         self.auth_revealed = false;
+        self.reveal_secret = false;
+        self.reveal_toggle_hovered = false;
+        self.reveal_toggle_pressed = false;
         self.bump_static_scene_revision();
         true
     }
