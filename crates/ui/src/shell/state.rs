@@ -619,6 +619,10 @@ impl ShellState {
 
     /// Masque le champ si le délai d'inactivité est écoulé.
     pub fn maybe_hide_auth(&mut self, now: std::time::Instant) -> bool {
+        // Ne pas masquer pendant une tentative d'authentification.
+        if !matches!(self.status, super::ShellStatus::Idle) {
+            return false;
+        }
         let Some(deadline) = self.auth_hide_deadline else {
             return false;
         };
