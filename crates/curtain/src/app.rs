@@ -143,6 +143,7 @@ pub fn run(mut options: CurtainOptions) -> Result<()> {
             .context("curtain event loop failed")?;
         app.advance_input_repeat(&queue_handle);
         app.advance_background_slideshow(&queue_handle);
+        app.advance_slideshow_crossfade(&queue_handle);
         app.advance_output_power();
         app.advance_shm_trim();
         app.expire_video_output_rebind();
