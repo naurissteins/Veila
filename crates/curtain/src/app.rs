@@ -147,6 +147,9 @@ pub fn run(mut options: CurtainOptions) -> Result<()> {
         app.advance_shm_trim();
         app.expire_video_output_rebind();
         app.advance_animated_scene(&queue_handle);
+        if app.ui_shell.maybe_hide_auth(std::time::Instant::now()) {
+            app.render_all_surfaces(&queue_handle);
+        }
         app.maybe_notify_startup();
         app.check_lock_deadline()?;
     }

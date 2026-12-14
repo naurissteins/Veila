@@ -613,7 +613,7 @@ impl RenderContext<'_> {
                 Some(text.clone())
             }
             ShellStatus::Pending { shown, .. } => {
-                shown.then(|| String::from("Checking authentication"))
+                shown.then(|| self.shell.theme.status.pending_auth_text.clone())
             }
             ShellStatus::Rejected {
                 displayed_retry_seconds,
@@ -650,7 +650,9 @@ impl RenderContext<'_> {
         match &self.shell.status {
             ShellStatus::Idle => None,
             ShellStatus::Challenge { .. } | ShellStatus::Notice { .. } => None,
-            ShellStatus::Pending { shown, .. } => shown.then(|| String::from("Checking...")),
+            ShellStatus::Pending { shown, .. } => {
+                shown.then(|| self.shell.theme.status.pending_text.clone())
+            }
             ShellStatus::Rejected {
                 displayed_retry_seconds,
                 message,

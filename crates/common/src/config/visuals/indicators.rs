@@ -83,6 +83,12 @@ pub struct StatusVisualConfig {
     pub pending_color: Option<RgbColor>,
     #[serde(default)]
     pub rejected_color: Option<RgbColor>,
+    /// Texte inline pendant la vérification.
+    #[serde(default)]
+    pub pending_text: Option<String>,
+    /// Texte hors champ pendant la vérification.
+    #[serde(default)]
+    pub pending_auth_text: Option<String>,
     #[serde(flatten)]
     pub position: WidgetPositionConfig,
 }
@@ -95,6 +101,8 @@ impl Default for StatusVisualConfig {
             color: None,
             pending_color: Some(RgbColor::rgba(236, 236, 236, 224)),
             rejected_color: Some(RgbColor::rgba(255, 213, 213, 250)),
+            pending_text: None,
+            pending_auth_text: None,
             position: WidgetPositionConfig::default(),
         }
     }
@@ -319,6 +327,26 @@ impl super::VisualConfig {
         self.status
             .as_ref()
             .and_then(|status| status.rejected_color)
+    }
+
+    pub fn status_pending_text(&self) -> String {
+        self.status
+            .as_ref()
+            .and_then(|status| status.pending_text.as_deref())
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .unwrap_or("Checking...")
+            .to_string()
+    }
+
+    pub fn status_pending_auth_text(&self) -> String {
+        self.status
+            .as_ref()
+            .and_then(|status| status.pending_auth_text.as_deref())
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .unwrap_or("Checking authentication")
+            .to_string()
     }
 
     pub fn status_position(&self) -> WidgetPositionConfig {

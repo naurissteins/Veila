@@ -27,6 +27,14 @@ impl ShellState {
             return changed;
         }
 
+        if self.reveal_on_motion {
+            if self.reveal_auth() {
+                return true;
+            }
+        } else {
+            self.note_auth_activity();
+        }
+
         let x = x.floor() as i32;
         let y = y.floor() as i32;
         let power_hovered = self.power_action_at(frame_width, frame_height, x, y);

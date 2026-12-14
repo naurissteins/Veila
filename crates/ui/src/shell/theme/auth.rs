@@ -20,6 +20,8 @@ pub struct InputTheme {
     pub font_size: Option<u32>,
     pub reveal_on_interaction: bool,
     pub reveal_mode: InputRevealMode,
+    pub reveal_on_motion: bool,
+    pub hide_after: Option<std::time::Duration>,
     pub position: Option<WidgetPosition>,
     pub width: Option<i32>,
     pub height: Option<i32>,
@@ -42,6 +44,8 @@ impl InputTheme {
             font_size: config.visuals.input_font_size().map(u32::from),
             reveal_on_interaction: config.visuals.input_reveal_on_interaction(),
             reveal_mode: config.visuals.input_reveal_mode(),
+            reveal_on_motion: config.visuals.input_reveal_on_motion(),
+            hide_after: config.visuals.input_hide_after(),
             position: resolve_position(
                 config.visuals.input_position(),
                 HorizontalAlign::Center,
@@ -150,6 +154,8 @@ pub struct StatusTheme {
     pub color: Option<ClearColor>,
     pub pending_color: Option<ClearColor>,
     pub rejected_color: Option<ClearColor>,
+    pub pending_text: String,
+    pub pending_auth_text: String,
 }
 
 impl StatusTheme {
@@ -169,6 +175,8 @@ impl StatusTheme {
             color: config.visuals.status_color().map(to_color),
             pending_color: config.visuals.status_pending_color().map(to_color),
             rejected_color: config.visuals.status_rejected_color().map(to_color),
+            pending_text: config.visuals.status_pending_text(),
+            pending_auth_text: config.visuals.status_pending_auth_text(),
         }
     }
 

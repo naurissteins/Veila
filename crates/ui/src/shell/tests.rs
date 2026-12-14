@@ -1779,3 +1779,26 @@ fn battery_snapshots_invalidate_only_when_data_changes() {
     shell.set_battery_snapshot(battery);
     assert_eq!(before, shell.static_scene_revision());
 }
+
+#[test]
+fn pointer_motion_reveals_hidden_auth_stack_when_enabled() {
+    let mut shell = ShellState::new(
+        ShellTheme {
+            input: InputTheme {
+                reveal_on_interaction: true,
+                reveal_on_motion: true,
+                ..ShellTheme::default().input
+            },
+            ..ShellTheme::default()
+        },
+        None,
+        None,
+        true,
+    );
+    let original = shell.static_scene_revision();
+
+    assert!(shell.handle_pointer_motion(1280, 720, 40.0, 40.0));
+
+    assert!(shell.input_visible());
+    assert_ne!(shell.static_scene_revision(), original);
+}

@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use smithay_client_toolkit::{
     reexports::client::{
         Connection, QueueHandle,
@@ -14,8 +12,6 @@ use smithay_client_toolkit::{
 use veila_ui::ShellKey;
 
 use crate::state::CurtainApp;
-
-const RESUME_INPUT_GRACE_PERIOD: Duration = Duration::from_millis(1000);
 
 impl SeatHandler for CurtainApp {
     fn seat_state(&mut self) -> &mut smithay_client_toolkit::seat::SeatState {
@@ -151,7 +147,7 @@ impl KeyboardHandler for CurtainApp {
         if self.resume_input.swallow_input_pending() {
             self.resume_input.clear_swallow_input();
             self.resume_input
-                .begin_grace_period(RESUME_INPUT_GRACE_PERIOD);
+                .begin_grace_period(self.resume_input_grace);
             self.wake_key_release_pending = true;
             self.stop_backspace_repeat();
             return;
@@ -296,7 +292,7 @@ impl PointerHandler for CurtainApp {
                     if self.resume_input.swallow_input_pending() {
                         self.resume_input.clear_swallow_input();
                         self.resume_input
-                            .begin_grace_period(RESUME_INPUT_GRACE_PERIOD);
+                            .begin_grace_period(self.resume_input_grace);
                         self.wake_pointer_release_pending = true;
                         continue;
                     }
