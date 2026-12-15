@@ -184,6 +184,7 @@ const LOCK: &[KeyRule] = &[
     key("suspend_seconds", Schema::Any),
     key("suspend_only_on_battery", Schema::Any),
     key("skip_suspend_while_media_playing", Schema::Any),
+    key("resume_input_grace_ms", Schema::Any),
     key("avatar_path", Schema::Any),
 ];
 

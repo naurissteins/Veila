@@ -9,6 +9,10 @@ pub struct InputVisualConfig {
     pub reveal_on_interaction: Option<bool>,
     pub reveal_mode: Option<InputRevealMode>,
     pub reveal_hint: Option<String>,
+    /// Révèle le champ au mouvement de souris.
+    pub reveal_on_motion: Option<bool>,
+    /// Masque le champ après N secondes sans interaction (None = jamais).
+    pub hide_after_seconds: Option<u64>,
     pub font_family: Option<String>,
     pub font_weight: Option<u16>,
     pub font_style: Option<FontStyle>,
@@ -31,6 +35,8 @@ impl Default for InputVisualConfig {
             reveal_on_interaction: Some(false),
             reveal_mode: Some(InputRevealMode::Input),
             reveal_hint: Some(String::from(DEFAULT_REVEAL_HINT)),
+            reveal_on_motion: None,
+            hide_after_seconds: None,
             font_family: Some(super::default_google_sans_flex_font_family()),
             font_weight: Some(400),
             font_style: Some(FontStyle::Normal),
@@ -120,6 +126,17 @@ impl super::VisualConfig {
 
     pub fn input_reveal_on_interaction(&self) -> bool {
         self.input.reveal_on_interaction.unwrap_or(false)
+    }
+
+    pub fn input_reveal_on_motion(&self) -> bool {
+        self.input.reveal_on_motion.unwrap_or(false)
+    }
+
+    pub fn input_hide_after(&self) -> Option<std::time::Duration> {
+        self.input
+            .hide_after_seconds
+            .filter(|seconds| *seconds > 0)
+            .map(std::time::Duration::from_secs)
     }
 
     pub fn input_reveal_mode(&self) -> InputRevealMode {

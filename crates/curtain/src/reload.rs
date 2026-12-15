@@ -33,6 +33,8 @@ impl CurtainApp {
         self.allow_empty_password = config.lock.allow_empty_password;
         self.lock_wait_timeout =
             std::time::Duration::from_secs(config.lock.acquire_timeout_seconds.max(1));
+        self.resume_input_grace =
+            std::time::Duration::from_millis(config.lock.resume_input_grace_ms);
         self.reload_output_power(&config.lock, queue_handle);
         if let Some(supervisor) = &mut self.supervisor {
             supervisor.config = config;

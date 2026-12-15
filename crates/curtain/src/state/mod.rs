@@ -262,6 +262,7 @@ pub(crate) struct CurtainApp {
     pub(crate) artwork_in_flight: Option<ArtworkLoad>,
     pub(crate) artwork_last_attempt: Option<(PathBuf, Instant)>,
     pub(crate) lock_wait_timeout: Duration,
+    pub(crate) resume_input_grace: Duration,
     pub(crate) startup_started_at: Instant,
     lock_started_at: Instant,
     lock_acquisition_started: bool,
@@ -419,6 +420,7 @@ impl CurtainApp {
             ui_shell.activate_emergency();
         }
         let lock_wait_timeout = Duration::from_secs(config.lock.acquire_timeout_seconds.max(1));
+        let resume_input_grace = Duration::from_millis(config.lock.resume_input_grace_ms);
         let screen_off_delay = config
             .lock
             .screen_off_seconds
@@ -535,6 +537,7 @@ impl CurtainApp {
             artwork_in_flight: None,
             artwork_last_attempt: None,
             lock_wait_timeout,
+            resume_input_grace,
             startup_started_at,
             lock_started_at: Instant::now(),
             session_locked: false,

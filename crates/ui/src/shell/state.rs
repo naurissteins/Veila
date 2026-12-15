@@ -293,6 +293,9 @@ impl ShellState {
             fingerprint_status: None,
             reveal_secret: false,
             auth_revealed: !theme.input.reveal_on_interaction,
+            hide_after: theme.input.hide_after,
+            auth_hide_deadline: None,
+            reveal_on_motion: theme.input.reveal_on_motion,
             reveal_toggle_hovered: false,
             reveal_toggle_pressed: false,
             power_button_hovered: None,
@@ -506,6 +509,9 @@ impl ShellState {
     ) {
         let reveal_on_interaction = theme.input.reveal_on_interaction;
         self.theme = theme;
+        self.hide_after = self.theme.input.hide_after;
+        self.reveal_on_motion = self.theme.input.reveal_on_motion;
+        self.auth_hide_deadline = None;
         self.scaled_render_cache.get_mut().clear();
         *self.text_layout_cache.get_mut() = TextLayoutCache::default();
         self.clock = ClockState::current(self.theme.clock.format, self.theme.date.format);
@@ -579,6 +585,9 @@ impl ShellState {
     }
 
     pub(super) fn reveal_auth(&mut self) -> bool {
+        if let Some(after) = self.hide_after {
+            self.auth_hide_deadline = std::time::Instant::now().checked_add(after);
+        }
         if self.auth_revealed || !self.theme.input.reveal_on_interaction {
             return false;
         }
@@ -589,12 +598,40 @@ impl ShellState {
     }
 
     pub(super) fn hide_auth(&mut self) -> bool {
+        self.auth_hide_deadline = None;
         if !self.auth_revealed || !self.theme.input.reveal_on_interaction {
             return false;
         }
 
         self.auth_revealed = false;
+        self.reveal_secret = false;
+        self.reveal_toggle_hovered = false;
+        self.reveal_toggle_pressed = false;
         self.bump_static_scene_revision();
         true
+    }
+
+    pub(super) fn note_auth_activity(&mut self) {
+        if !self.auth_revealed {
+            return;
+        }
+        if let Some(after) = self.hide_after {
+            self.auth_hide_deadline = std::time::Instant::now().checked_add(after);
+        }
+    }
+
+    /// Masque le champ si le délai d'inactivité est écoulé.
+    pub fn maybe_hide_auth(&mut self, now: std::time::Instant) -> bool {
+        // Ne pas masquer pendant une tentative d'authentification.
+        if !matches!(self.status, super::ShellStatus::Idle) {
+            return false;
+        }
+        let Some(deadline) = self.auth_hide_deadline else {
+            return false;
+        };
+        if now < deadline {
+            return false;
+        }
+        self.hide_auth()
     }
 }

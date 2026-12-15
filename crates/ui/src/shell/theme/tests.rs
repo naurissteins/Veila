@@ -23,6 +23,8 @@ fn input_alpha_uses_rgba_values() {
         reveal_on_interaction: Some(true),
         reveal_mode: Some(InputRevealMode::Full),
         reveal_hint: None,
+        reveal_on_motion: None,
+        hide_after_seconds: None,
         font_family: Some(String::from("Geom")),
         font_weight: Some(600),
         font_style: Some(FontStyle::Italic),

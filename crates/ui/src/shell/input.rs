@@ -159,6 +159,9 @@ impl ShellState {
     }
 
     pub fn authentication_notice(&mut self, text: String) {
+        // Un message PAM implique que l'utilisateur doit interagir : on
+        // s'assure que le champ est visible (et on repousse le masquage).
+        self.reveal_auth();
         if !matches!(self.status, ShellStatus::Challenge { .. }) {
             self.status = ShellStatus::Notice { text };
             self.bump_static_scene_revision();

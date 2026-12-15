@@ -90,7 +90,8 @@ impl RenderContext<'_> {
                 .theme
                 .status
                 .color
-                .unwrap_or(self.theme.input.border_color),
+                .or(self.theme.status.pending_color)
+                .unwrap_or(self.theme.pending),
         };
         TextStyle::new(secondary_text_color(color, None, 224), 2)
     }

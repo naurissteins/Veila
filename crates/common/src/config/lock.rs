@@ -32,6 +32,9 @@ pub struct LockConfig {
     pub suspend_only_on_battery: bool,
     #[serde(default)]
     pub skip_suspend_while_media_playing: bool,
+    /// Délai (ms) pendant lequel les frappes sont ignorées après un resume.
+    #[serde(default = "default_resume_input_grace_ms")]
+    pub resume_input_grace_ms: u64,
     #[serde(default)]
     pub avatar_path: Option<PathBuf>,
 }
@@ -53,9 +56,14 @@ impl Default for LockConfig {
             suspend_seconds: None,
             suspend_only_on_battery: false,
             skip_suspend_while_media_playing: false,
+            resume_input_grace_ms: default_resume_input_grace_ms(),
             avatar_path: None,
         }
     }
+}
+
+const fn default_resume_input_grace_ms() -> u64 {
+    1000
 }
 
 const fn default_lock_acquire_timeout_seconds() -> u64 {
