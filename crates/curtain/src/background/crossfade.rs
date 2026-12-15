@@ -83,8 +83,10 @@ pub(crate) fn blend_buffers(
     let mut pixels = Vec::with_capacity(from.pixels().len());
     for (source, target) in from
         .pixels()
-        .chunks_exact(4)
-        .zip(to.pixels().chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(to.pixels().as_chunks::<4>().0)
     {
         for channel in 0..4 {
             pixels.push(
