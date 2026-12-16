@@ -1,75 +1,79 @@
-use std::time::{Duration, Instant};
+use std::{
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
-use veila_renderer::SoftwareBuffer;
+use veila_renderer::{FrameSize, SoftwareBuffer};
 
-/// État d'un crossfade entre deux wallpapers.
-///
-/// `from` est capturé au moment où la slideshow avance ; `to` est renseigné
-/// quand la nouvelle image a fini d'être préparée pour chaque surface. La
-/// transition démarre dès que toutes les surfaces ont un `to`.
-#[derive(Debug)]
-pub(crate) struct SlideshowCrossfade {
-    pub(crate) from: Vec<Option<SoftwareBuffer>>,
-    pub(crate) to: Vec<Option<SoftwareBuffer>>,
-    pub(crate) started_at: Option<Instant>,
+pub(crate) enum SlideshowTransition {
+    Loading(PendingSlide),
+    Fading(SlideshowCrossfade),
+}
+
+pub(crate) struct PendingSlide {
+    pub(crate) request: Arc<PathBuf>,
     pub(crate) duration: Duration,
+    pub(crate) buffers: Vec<(FrameSize, SoftwareBuffer)>,
+}
+
+impl PendingSlide {
+    pub(crate) fn matches(&self, request: &Arc<PathBuf>) -> bool {
+        // A later reload or rotation may request the same file.
+        Arc::ptr_eq(&self.request, request)
+    }
+
+    pub(crate) fn ready_for(&self, mut sizes: impl Iterator<Item = FrameSize>) -> bool {
+        sizes.all(|size| self.buffers.iter().any(|(candidate, _)| *candidate == size))
+    }
+}
+
+pub(crate) struct OutputFade {
+    pub(crate) index: usize,
+    pub(crate) from: SoftwareBuffer,
+    pub(crate) to: SoftwareBuffer,
+}
+
+pub(crate) struct SlideshowCrossfade {
+    pub(crate) outputs: Vec<OutputFade>,
+    pub(crate) duration: Duration,
+    pub(crate) started_at: Instant,
     pub(crate) next_tick: Instant,
+    pub(crate) progress: u8,
 }
 
 impl SlideshowCrossfade {
-    pub(crate) fn new(from: Vec<Option<SoftwareBuffer>>, duration: Duration) -> Self {
-        let surface_count = from.len();
+    pub(crate) fn new(outputs: Vec<OutputFade>, duration: Duration) -> Self {
+        let now = Instant::now();
         Self {
-            from,
-            to: vec![None; surface_count],
-            started_at: None,
-            duration: duration.max(Duration::from_millis(1)),
-            next_tick: Instant::now(),
+            outputs,
+            duration,
+            started_at: now,
+            next_tick: now,
+            progress: 0,
         }
     }
 
-    pub(crate) fn record_target(&mut self, index: usize, target: &SoftwareBuffer) {
-        if index >= self.to.len() {
-            return;
-        }
-        self.to[index] = Some(target.clone());
-        if self.started_at.is_some() {
-            return;
-        }
-        let mut required = 0usize;
-        let mut ready = 0usize;
-        for (index, from) in self.from.iter().enumerate() {
-            if from.is_none() {
-                continue;
-            }
-            required += 1;
-            if self.to.get(index).is_some_and(Option::is_some) {
-                ready += 1;
-            }
-        }
-        if required > 0 && ready == required {
-            tracing::debug!(surfaces = required, "wallpaper crossfade started");
-            self.started_at = Some(Instant::now());
-            self.next_tick = Instant::now();
-        }
+    pub(crate) fn output(&self, index: usize, size: FrameSize) -> Option<&OutputFade> {
+        self.outputs
+            .iter()
+            .find(|output| output.index == index && output.to.size() == size)
     }
 
-    pub(crate) fn progress(&self, now: Instant) -> Option<u8> {
-        let started_at = self.started_at?;
-        let elapsed = now.saturating_duration_since(started_at).min(self.duration);
-        let linear = elapsed.as_secs_f32() / self.duration.as_secs_f32().max(f32::EPSILON);
-        // smoothstep : démarrage et fin plus doux qu'un fondu linéaire
+    pub(crate) fn update_progress(&mut self, now: Instant) -> bool {
+        let elapsed = now.saturating_duration_since(self.started_at);
+        if elapsed >= self.duration {
+            return true;
+        }
+
+        let linear = elapsed.as_secs_f32() / self.duration.as_secs_f32();
         let eased = linear * linear * (3.0 - 2.0 * linear);
-        Some((eased.clamp(0.0, 1.0) * 255.0).round() as u8)
-    }
-
-    pub(crate) fn is_done(&self, now: Instant) -> bool {
-        self.started_at
-            .is_some_and(|started_at| now.saturating_duration_since(started_at) >= self.duration)
+        self.progress = (eased * 255.0).round() as u8;
+        self.next_tick = now + Duration::from_millis(33);
+        false
     }
 }
 
-/// Mélange linéaire de deux buffers de même taille (`progress` = 0..=255).
 pub(crate) fn blend_buffers(
     from: &SoftwareBuffer,
     to: &SoftwareBuffer,
@@ -96,4 +100,39 @@ pub(crate) fn blend_buffers(
         }
     }
     SoftwareBuffer::from_argb8888_pixels(from.size(), pixels).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pending_slide_rejects_an_earlier_request_for_the_same_path() {
+        let earlier = Arc::new(PathBuf::from("wallpaper.png"));
+        let pending = PendingSlide {
+            request: Arc::new(earlier.as_ref().clone()),
+            duration: Duration::from_secs(1),
+            buffers: Vec::new(),
+        };
+
+        assert!(!pending.matches(&earlier));
+        assert!(pending.matches(&Arc::clone(&pending.request)));
+    }
+
+    #[test]
+    fn pending_slide_waits_for_every_output_size() {
+        let small = FrameSize::new(1, 1);
+        let large = FrameSize::new(2, 2);
+        let mut pending = PendingSlide {
+            request: Arc::new(PathBuf::from("wallpaper.png")),
+            duration: Duration::from_secs(1),
+            buffers: vec![(small, SoftwareBuffer::new(small).expect("small buffer"))],
+        };
+
+        assert!(!pending.ready_for([small, large].into_iter()));
+        pending
+            .buffers
+            .push((large, SoftwareBuffer::new(large).expect("large buffer")));
+        assert!(pending.ready_for([small, large].into_iter()));
+    }
 }

@@ -67,7 +67,7 @@ use wayland_protocols_wlr::output_power_management::v1::client::{
 
 use crate::{
     CurtainOptions,
-    background::{ArtworkLoad, BackgroundEvent, BackgroundSlideshow, SlideshowCrossfade},
+    background::{ArtworkLoad, BackgroundEvent, BackgroundSlideshow, SlideshowTransition},
     ipc::auth::AuthEvent,
     ipc::control::{ControlEvent, ControlSender},
     keyboard_cache::load_keyboard_layout_label,
@@ -228,7 +228,7 @@ pub(crate) struct CurtainApp {
     pub(crate) lock_surfaces: Vec<ManagedLockSurface>,
     pub(crate) supervisor: Option<crate::supervisor::Supervisor>,
     pub(crate) background_path: Option<PathBuf>,
-    pub(crate) slideshow_crossfade: Option<SlideshowCrossfade>,
+    pub(crate) slideshow_crossfade: Option<SlideshowTransition>,
     pub(crate) background_outputs: Vec<BackgroundOutputConfig>,
     pub(crate) slideshow: Option<BackgroundSlideshow>,
     auth_sender: Sender<AuthEvent>,
@@ -703,6 +703,7 @@ impl CurtainApp {
         self.background_path = None;
         self.startup_wallpaper_cache = None;
         self.background_outputs.clear();
+        self.slideshow_crossfade = None;
         self.slideshow = None;
         self.background_generated = None;
         self.generated_pending_sizes.clear();
@@ -727,6 +728,7 @@ impl CurtainApp {
         for surface in &mut self.lock_surfaces {
             surface.background_path = None;
             surface.background = None;
+            surface.last_background = None;
             surface.wallpaper_fallback = false;
             surface.scene_base = None;
             surface.scene_base_revision = 0;

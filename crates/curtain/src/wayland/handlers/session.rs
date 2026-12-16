@@ -219,8 +219,18 @@ impl OutputHandler for CurtainApp {
                     Some(focused)
                 }
             });
-            if self.stop_video_without_prompt() || removed_video_output {
+            let cancelled_crossfade = matches!(
+                self.slideshow_crossfade.take(),
+                Some(crate::background::SlideshowTransition::Fading(_))
+            );
+            if cancelled_crossfade {
+                self.reset_background_source_state();
+            }
+            if self.stop_video_without_prompt() || removed_video_output || cancelled_crossfade {
                 self.render_all_surfaces(queue_handle);
+            }
+            if cancelled_crossfade {
+                self.maybe_start_background_render();
             }
         }
         if self.secondary_outputs_powered_off {

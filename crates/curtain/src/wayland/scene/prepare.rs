@@ -6,7 +6,10 @@ use veila_renderer::{
     background::{load_cached_generated_render, load_cached_generated_render_variant},
 };
 
-use crate::state::{CurtainApp, SurfaceSize};
+use crate::{
+    background::blend_buffers,
+    state::{CurtainApp, SurfaceSize},
+};
 
 impl CurtainApp {
     pub(super) fn prepare_background(
@@ -41,6 +44,14 @@ impl CurtainApp {
             return Ok(false);
         }
 
+        if let Some(fade) = self.slideshow_fade()
+            && let Some(output) = fade.output(index, frame_size)
+            && let Some(buffer) = blend_buffers(&output.from, &output.to, fade.progress)
+        {
+            self.lock_surfaces[index].background = Some(buffer);
+            return Ok(true);
+        }
+
         if let Some(path) = selected_path.as_deref() {
             match self.read_file_wallpaper_cache(index, path, frame_size, None) {
                 Ok(Some(buffer)) => {
@@ -50,12 +61,12 @@ impl CurtainApp {
                         height = frame_size.height,
                         "using cached rendered background for initial lock frame"
                     );
+                    if self.remembers_slideshow_wallpaper() {
+                        self.lock_surfaces[index].last_background = Some(buffer.clone());
+                    }
                     self.lock_surfaces[index].wallpaper_fallback = false;
                     self.lock_surfaces[index].background = Some(buffer);
                     self.lock_surfaces[index].background_path = selected_path;
-                    self.lock_surfaces[index].last_background =
-                        self.lock_surfaces[index].background.clone();
-                    self.record_crossfade_target(index);
                     return Ok(true);
                 }
                 Ok(None) => {}
@@ -79,9 +90,6 @@ impl CurtainApp {
                     self.lock_surfaces[index].wallpaper_fallback = false;
                     self.lock_surfaces[index].background = Some(buffer);
                     self.lock_surfaces[index].background_path = None;
-                    self.lock_surfaces[index].last_background =
-                        self.lock_surfaces[index].background.clone();
-                    self.record_crossfade_target(index);
                     return Ok(true);
                 }
                 Ok(None) => {}
@@ -109,8 +117,6 @@ impl CurtainApp {
             },
         );
         self.lock_surfaces[index].background_path = selected_path;
-        self.lock_surfaces[index].last_background = self.lock_surfaces[index].background.clone();
-        self.record_crossfade_target(index);
 
         Ok(true)
     }
@@ -240,6 +246,14 @@ impl CurtainApp {
         }
 
         self.lock_surfaces[index].backdrop_cache_hit = false;
+
+        // A composed cache hit contains the fully switched wallpaper.
+        if self
+            .slideshow_fade()
+            .is_some_and(|fade| fade.output(index, frame_size).is_some())
+        {
+            return Ok(None);
+        }
 
         if let Some((buffer, has_layers, cache_hit, wallpaper_fallback)) = self
             .lock_surfaces

@@ -76,6 +76,10 @@ impl CurtainApp {
         self.background_treatment = background_treatment;
         self.background_path = background_path;
         self.background_outputs = config.background.outputs.clone();
+        self.slideshow_crossfade = None;
+        for surface in &mut self.lock_surfaces {
+            surface.last_background = None;
+        }
         self.slideshow = slideshow;
         self.ui_output_mode = config.visuals.output_ui_mode();
         self.ui_output_name = config.visuals.ui_output_name().map(str::to_owned);

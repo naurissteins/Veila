@@ -5,15 +5,16 @@ mod loader;
 mod scheduling;
 mod slideshow;
 mod startup;
+mod transition;
 pub(crate) mod video;
 
 pub(crate) use artwork::ArtworkLoad;
-pub(crate) use crossfade::{SlideshowCrossfade, blend_buffers};
+pub(crate) use crossfade::{SlideshowTransition, blend_buffers};
 pub(crate) use loader::BackgroundEvent;
 pub(crate) use slideshow::BackgroundSlideshow;
 pub(crate) use startup::StartupWallpaperCache;
 
-use loader::spawn_avatar_loader;
+use loader::{WallpaperLoad, spawn_avatar_loader};
 use smithay_client_toolkit::reexports::client::QueueHandle;
 
 use crate::state::CurtainApp;
@@ -28,17 +29,26 @@ impl CurtainApp {
             BackgroundEvent::Video(update) => self.accept_video_frame(update, queue_handle),
             BackgroundEvent::FontsReady => self.accept_fonts(queue_handle),
             BackgroundEvent::BuffersReady {
-                path,
+                load,
                 buffers,
                 elapsed_ms,
                 cache_hit,
             } => {
                 tracing::info!(
+                    path = %load.path().display(),
                     elapsed_ms,
                     rendered_sizes = buffers.len(),
                     cache_hit,
                     "loaded deferred curtain background image"
                 );
+                let path = match load {
+                    WallpaperLoad::Current(path) => path,
+                    WallpaperLoad::Slideshow(request) => {
+                        self.collect_slideshow_wallpaper(&request, buffers, queue_handle);
+                        return;
+                    }
+                };
+                let remember_wallpaper = self.remembers_slideshow_wallpaper();
                 let revision = self.ui_shell.static_scene_revision();
                 let mut changed = false;
                 for index in 0..self.lock_surfaces.len() {
@@ -49,21 +59,28 @@ impl CurtainApp {
                         continue;
                     }
 
-                    let surface = &mut self.lock_surfaces[index];
-                    let Some(surface_size) = surface.size else {
-                        surface.background = None;
+                    let Some(surface_size) = self.lock_surfaces[index].size else {
+                        self.lock_surfaces[index].background = None;
                         continue;
                     };
 
                     let size = surface_size.buffer;
-                    let Some(buffer) = buffers
-                        .iter()
-                        .find(|(candidate, _)| *candidate == size)
-                        .map(|(_, buffer)| buffer.clone())
+                    let Some((_, buffer)) =
+                        buffers.iter().find(|(candidate, _)| *candidate == size)
                     else {
                         continue;
                     };
+                    if self
+                        .slideshow_fade()
+                        .is_some_and(|fade| fade.output(index, size).is_some())
+                    {
+                        continue;
+                    }
 
+                    let surface = &mut self.lock_surfaces[index];
+                    if remember_wallpaper {
+                        surface.last_background = Some(buffer.clone());
+                    }
                     if cache_hit
                         && !surface.wallpaper_fallback
                         && surface.background_path.as_deref() == Some(path.as_path())
@@ -83,15 +100,16 @@ impl CurtainApp {
                         continue;
                     }
 
-                    surface.background = Some(buffer);
-                    surface.last_background = surface.background.clone();
+                    surface.background = Some(buffer.clone());
                     surface.background_path = Some(path.clone());
                     surface.wallpaper_fallback = false;
                     surface.scene_base = None;
                     surface.scene_base_revision = 0;
                     surface.scene_base_has_layers = false;
+                    surface
+                        .pending_redraw
+                        .request(crate::state::RedrawKind::Full);
                     changed = true;
-                    self.record_crossfade_target(index);
                 }
                 if changed {
                     self.render_all_surfaces(queue_handle);
@@ -157,6 +175,20 @@ impl CurtainApp {
                 }
             }
             BackgroundEvent::ArtworkReady => self.finish_artwork_load(queue_handle),
+            BackgroundEvent::WallpaperFailed {
+                load,
+                error,
+                elapsed_ms,
+            } => {
+                tracing::warn!(
+                    path = %load.path().display(),
+                    elapsed_ms,
+                    "failed to load deferred curtain background image: {error}"
+                );
+                if let WallpaperLoad::Slideshow(request) = load {
+                    self.cancel_failed_slide(&request);
+                }
+            }
             BackgroundEvent::Failed { error, elapsed_ms } => {
                 tracing::warn!(
                     elapsed_ms,

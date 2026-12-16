@@ -62,7 +62,8 @@ impl BackgroundSlideshow {
     }
 
     pub(crate) fn transition_duration(&self) -> Duration {
-        self.transition
+        self.next_change_at
+            .map_or(Duration::ZERO, |_| self.transition)
     }
 
     pub(crate) fn current_path(&self) -> &Path {
