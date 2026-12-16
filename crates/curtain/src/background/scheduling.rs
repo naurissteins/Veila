@@ -1,5 +1,5 @@
 use super::{
-    BackgroundSlideshow, cache,
+    BackgroundSlideshow, SlideshowCrossfade, blend_buffers, cache,
     loader::{spawn_generated_loader, spawn_loader, spawn_preloader},
 };
 use crate::state::CurtainApp;
@@ -148,6 +148,96 @@ impl CurtainApp {
         }
     }
 
+    /// Enregistre le nouveau wallpaper préparé comme cible du crossfade et
+    /// remplace immédiatement l'image finale par le blend courant, pour éviter
+    /// d'afficher la nouvelle image une frame avant le début du fondu.
+    pub(crate) fn record_crossfade_target(&mut self, index: usize) {
+        let Some(target) = self
+            .lock_surfaces
+            .get(index)
+            .and_then(|surface| surface.background.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        let blended = {
+            let Some(crossfade) = self.slideshow_crossfade.as_mut() else {
+                return;
+            };
+            crossfade.record_target(index, &target);
+            let progress = crossfade.progress(std::time::Instant::now()).unwrap_or(0);
+            crossfade
+                .from
+                .get(index)
+                .and_then(|buffer| buffer.as_ref())
+                .and_then(|from| blend_buffers(from, &target, progress))
+        };
+        if let Some(buffer) = blended
+            && let Some(surface) = self.lock_surfaces.get_mut(index)
+        {
+            surface.background = Some(buffer);
+            surface.scene_base = None;
+            surface.scene_base_revision = 0;
+            surface.scene_base_has_layers = false;
+        }
+    }
+
+    /// Avance le crossfade de wallpaper en cours, s'il y en a un.
+    pub(crate) fn advance_slideshow_crossfade(&mut self, queue_handle: &QueueHandle<Self>) {
+        let now = std::time::Instant::now();
+        if self.slideshow_crossfade.is_none() {
+            return;
+        }
+        if let Some(crossfade) = self.slideshow_crossfade.as_ref()
+            && now < crossfade.next_tick
+        {
+            return;
+        }
+
+        let mut updates: Vec<(usize, veila_renderer::SoftwareBuffer)> = Vec::new();
+        let mut finished = false;
+        if let Some(crossfade) = self.slideshow_crossfade.as_ref()
+            && let Some(progress) = crossfade.progress(now)
+        {
+            finished = crossfade.is_done(now);
+            for index in 0..self.lock_surfaces.len() {
+                let (Some(from), Some(to)) = (
+                    crossfade.from.get(index).and_then(|buffer| buffer.as_ref()),
+                    crossfade.to.get(index).and_then(|buffer| buffer.as_ref()),
+                ) else {
+                    continue;
+                };
+                let buffer = if finished {
+                    Some(to.clone())
+                } else {
+                    blend_buffers(from, to, progress)
+                };
+                if let Some(buffer) = buffer {
+                    updates.push((index, buffer));
+                }
+            }
+        }
+
+        if finished {
+            tracing::debug!("wallpaper crossfade finished");
+            self.slideshow_crossfade = None;
+        } else if let Some(crossfade) = self.slideshow_crossfade.as_mut() {
+            crossfade.next_tick = now + std::time::Duration::from_millis(33);
+        }
+
+        for (index, buffer) in updates {
+            let surface = &mut self.lock_surfaces[index];
+            surface.background = Some(buffer);
+            surface
+                .pending_redraw
+                .request(crate::state::RedrawKind::Full);
+            surface.scene_base = None;
+            surface.scene_base_revision = 0;
+            surface.scene_base_has_layers = false;
+        }
+        self.render_all_surfaces(queue_handle);
+    }
+
     pub(crate) fn advance_background_slideshow(&mut self, queue_handle: &QueueHandle<Self>) {
         if self.outputs_powered_off() {
             return;
@@ -162,6 +252,28 @@ impl CurtainApp {
         };
 
         tracing::info!(path = %path.display(), "advanced lockscreen slideshow background");
+        if let Some(duration) = self
+            .slideshow
+            .as_ref()
+            .map(BackgroundSlideshow::transition_duration)
+            && !duration.is_zero()
+        {
+            // Le buffer de fond est consommé dans `scene_base` après rendu :
+            // on reconstruit l'image de départ depuis l'asset encore courant.
+            let from: Vec<Option<veila_renderer::SoftwareBuffer>> = self
+                .lock_surfaces
+                .iter()
+                .map(|surface| surface.last_background.clone())
+                .collect();
+            if from.iter().any(Option::is_some) {
+                tracing::debug!(
+                    duration_ms = duration.as_millis() as u64,
+                    surfaces = from.iter().filter(|buffer| buffer.is_some()).count(),
+                    "wallpaper crossfade armed"
+                );
+                self.slideshow_crossfade = Some(SlideshowCrossfade::new(from, duration));
+            }
+        }
         self.background_path = Some(path);
         self.reset_background_source_state();
         self.render_all_surfaces(queue_handle);

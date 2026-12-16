@@ -1,5 +1,6 @@
 mod artwork;
 mod cache;
+mod crossfade;
 mod loader;
 mod scheduling;
 mod slideshow;
@@ -7,6 +8,7 @@ mod startup;
 pub(crate) mod video;
 
 pub(crate) use artwork::ArtworkLoad;
+pub(crate) use crossfade::{SlideshowCrossfade, blend_buffers};
 pub(crate) use loader::BackgroundEvent;
 pub(crate) use slideshow::BackgroundSlideshow;
 pub(crate) use startup::StartupWallpaperCache;
@@ -82,12 +84,14 @@ impl CurtainApp {
                     }
 
                     surface.background = Some(buffer);
+                    surface.last_background = surface.background.clone();
                     surface.background_path = Some(path.clone());
                     surface.wallpaper_fallback = false;
                     surface.scene_base = None;
                     surface.scene_base_revision = 0;
                     surface.scene_base_has_layers = false;
                     changed = true;
+                    self.record_crossfade_target(index);
                 }
                 if changed {
                     self.render_all_surfaces(queue_handle);

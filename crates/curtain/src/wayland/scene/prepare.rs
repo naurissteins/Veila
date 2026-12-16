@@ -53,6 +53,9 @@ impl CurtainApp {
                     self.lock_surfaces[index].wallpaper_fallback = false;
                     self.lock_surfaces[index].background = Some(buffer);
                     self.lock_surfaces[index].background_path = selected_path;
+                    self.lock_surfaces[index].last_background =
+                        self.lock_surfaces[index].background.clone();
+                    self.record_crossfade_target(index);
                     return Ok(true);
                 }
                 Ok(None) => {}
@@ -76,6 +79,9 @@ impl CurtainApp {
                     self.lock_surfaces[index].wallpaper_fallback = false;
                     self.lock_surfaces[index].background = Some(buffer);
                     self.lock_surfaces[index].background_path = None;
+                    self.lock_surfaces[index].last_background =
+                        self.lock_surfaces[index].background.clone();
+                    self.record_crossfade_target(index);
                     return Ok(true);
                 }
                 Ok(None) => {}
@@ -103,6 +109,8 @@ impl CurtainApp {
             },
         );
         self.lock_surfaces[index].background_path = selected_path;
+        self.lock_surfaces[index].last_background = self.lock_surfaces[index].background.clone();
+        self.record_crossfade_target(index);
 
         Ok(true)
     }

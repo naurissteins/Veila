@@ -12,6 +12,7 @@ pub(crate) struct BackgroundSlideshow {
     sequence: Vec<usize>,
     position: usize,
     change_interval: Duration,
+    transition: Duration,
     next_change_at: Option<Instant>,
 }
 
@@ -55,8 +56,13 @@ impl BackgroundSlideshow {
             sequence,
             position: 0,
             change_interval: slideshow.change_interval(),
+            transition: slideshow.transition_duration(),
             next_change_at,
         })
+    }
+
+    pub(crate) fn transition_duration(&self) -> Duration {
+        self.transition
     }
 
     pub(crate) fn current_path(&self) -> &Path {
@@ -196,6 +202,7 @@ mod tests {
             sequence: vec![0, 1],
             position: 1,
             change_interval: Duration::from_secs(5),
+            transition: Duration::ZERO,
             next_change_at: Some(Instant::now()),
         };
 
@@ -217,6 +224,7 @@ mod tests {
             sequence: vec![0, 1],
             position: 0,
             change_interval: Duration::from_secs(5),
+            transition: Duration::ZERO,
             next_change_at: None,
         };
 

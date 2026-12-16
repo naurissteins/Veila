@@ -17,6 +17,10 @@ impl CurtainApp {
             self.slideshow
                 .as_ref()
                 .and_then(|slideshow| slideshow.next_due_in(now)),
+            self.slideshow_crossfade
+                .as_ref()
+                .filter(|crossfade| crossfade.started_at.is_some())
+                .map(|crossfade| crossfade.next_tick.saturating_duration_since(now)),
             self.screen_off.due_in(now, self.session_locked),
             self.power_status_poll_interval(now),
             self.shm_trim_due_in(now),

@@ -73,6 +73,9 @@ pub struct BackgroundSlideshowConfig {
     pub mode: BackgroundSlideshowMode,
     #[serde(default = "default_background_slideshow_change_every_seconds")]
     pub change_every_seconds: u64,
+    /// Durée du fondu entre deux wallpapers (0 = pas de crossfade).
+    #[serde(default = "default_background_slideshow_transition_duration_ms")]
+    pub transition_duration_ms: u16,
 }
 
 impl Default for BackgroundSlideshowConfig {
@@ -84,6 +87,7 @@ impl Default for BackgroundSlideshowConfig {
             order: BackgroundSlideshowOrder::Sequence,
             mode: BackgroundSlideshowMode::Timed,
             change_every_seconds: default_background_slideshow_change_every_seconds(),
+            transition_duration_ms: default_background_slideshow_transition_duration_ms(),
         }
     }
 }
@@ -91,6 +95,10 @@ impl Default for BackgroundSlideshowConfig {
 impl BackgroundSlideshowConfig {
     pub fn has_sources(&self) -> bool {
         self.directory.is_some() || !self.files.is_empty()
+    }
+
+    pub fn transition_duration(&self) -> Duration {
+        Duration::from_millis(u64::from(self.transition_duration_ms.min(10_000)))
     }
 
     pub fn change_interval(&self) -> Duration {
@@ -401,6 +409,10 @@ const fn default_background_color() -> RgbColor {
 
 const fn default_background_slideshow_enabled() -> bool {
     true
+}
+
+const fn default_background_slideshow_transition_duration_ms() -> u16 {
+    0
 }
 
 const fn default_background_slideshow_change_every_seconds() -> u64 {

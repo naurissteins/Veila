@@ -67,7 +67,7 @@ use wayland_protocols_wlr::output_power_management::v1::client::{
 
 use crate::{
     CurtainOptions,
-    background::{ArtworkLoad, BackgroundEvent, BackgroundSlideshow},
+    background::{ArtworkLoad, BackgroundEvent, BackgroundSlideshow, SlideshowCrossfade},
     ipc::auth::AuthEvent,
     ipc::control::{ControlEvent, ControlSender},
     keyboard_cache::load_keyboard_layout_label,
@@ -90,6 +90,8 @@ pub(crate) struct ManagedLockSurface {
     pub(crate) size: Option<SurfaceSize>,
     pub(crate) background_path: Option<PathBuf>,
     pub(crate) background: Option<veila_renderer::SoftwareBuffer>,
+    /// Dernière image de fond réellement affichée (source du prochain crossfade).
+    pub(crate) last_background: Option<veila_renderer::SoftwareBuffer>,
     pub(crate) wallpaper_fallback: bool,
     pub(crate) scene_base: Option<Arc<veila_renderer::SoftwareBuffer>>,
     pub(crate) scene_base_revision: u64,
@@ -226,6 +228,7 @@ pub(crate) struct CurtainApp {
     pub(crate) lock_surfaces: Vec<ManagedLockSurface>,
     pub(crate) supervisor: Option<crate::supervisor::Supervisor>,
     pub(crate) background_path: Option<PathBuf>,
+    pub(crate) slideshow_crossfade: Option<SlideshowCrossfade>,
     pub(crate) background_outputs: Vec<BackgroundOutputConfig>,
     pub(crate) slideshow: Option<BackgroundSlideshow>,
     auth_sender: Sender<AuthEvent>,
@@ -489,6 +492,7 @@ impl CurtainApp {
             supervisor,
 
             background_path,
+            slideshow_crossfade: None,
             background_outputs: if emergency_active {
                 Vec::new()
             } else {
@@ -649,6 +653,7 @@ impl CurtainApp {
             size: None,
             background_path: None,
             background: None,
+            last_background: None,
             wallpaper_fallback: false,
             scene_base: None,
             scene_base_revision: 0,
