@@ -2,6 +2,7 @@ use super::cache::BackdropJob;
 use std::{
     io,
     path::{Path, PathBuf},
+    sync::Arc,
     thread,
     time::Instant,
 };
@@ -21,7 +22,7 @@ pub(crate) enum BackgroundEvent {
     Video(super::video::VideoUpdate),
     FontsReady,
     BuffersReady {
-        path: PathBuf,
+        load: WallpaperLoad,
         buffers: Vec<(FrameSize, SoftwareBuffer)>,
         elapsed_ms: u128,
         cache_hit: bool,
@@ -38,30 +39,51 @@ pub(crate) enum BackgroundEvent {
         elapsed_ms: u128,
     },
     ArtworkReady,
+    WallpaperFailed {
+        load: WallpaperLoad,
+        error: String,
+        elapsed_ms: u128,
+    },
     Failed {
         error: String,
         elapsed_ms: u128,
     },
 }
 
+#[derive(Clone, Debug)]
+pub(crate) enum WallpaperLoad {
+    Current(PathBuf),
+    Slideshow(Arc<PathBuf>),
+}
+
+impl WallpaperLoad {
+    pub(super) fn path(&self) -> &Path {
+        match self {
+            Self::Current(path) => path,
+            Self::Slideshow(path) => path,
+        }
+    }
+}
+
 pub(crate) fn spawn_loader(
-    path: PathBuf,
+    load: WallpaperLoad,
     fallback: ClearColor,
     treatment: BackgroundTreatment,
     sizes: Vec<FrameSize>,
     backdrops: BackdropJob,
     sender: Sender<BackgroundEvent>,
 ) -> io::Result<()> {
-    let load = move || {
+    let task = move || {
+        let path = load.path();
         let unique_sizes = unique_sizes(&sizes);
         drop(sizes);
         let cached_started_at = Instant::now();
-        let mut cached_buffers = load_cached_buffers(&path, fallback, treatment, &unique_sizes);
+        let mut cached_buffers = load_cached_buffers(path, fallback, treatment, &unique_sizes);
         let cached_sizes: Vec<_> = cached_buffers.iter().map(|(size, _)| *size).collect();
 
         if !cached_buffers.is_empty() {
             let _ = sender.send(BackgroundEvent::BuffersReady {
-                path: path.clone(),
+                load: load.clone(),
                 buffers: if backdrops.needed() {
                     cached_buffers.clone()
                 } else {
@@ -73,30 +95,31 @@ pub(crate) fn spawn_loader(
         }
 
         let render_started_at = Instant::now();
-        match load_buffers(&path, fallback, treatment, unique_sizes, &cached_sizes) {
+        match load_buffers(path, fallback, treatment, unique_sizes, &cached_sizes) {
             Ok(rendered_buffers) => {
                 let asset_elapsed_ms = render_started_at.elapsed().as_millis();
                 if rendered_buffers.is_empty() {
-                    backdrops.store_file(&path, fallback, treatment, cached_buffers);
+                    backdrops.store_file(path, fallback, treatment, cached_buffers);
                     return;
                 }
 
                 let _ = sender.send(BackgroundEvent::BuffersReady {
-                    path: path.clone(),
+                    load: load.clone(),
                     buffers: rendered_buffers.clone(),
                     elapsed_ms: asset_elapsed_ms,
                     cache_hit: false,
                 });
-                store_cached_buffers(&path, fallback, treatment, &rendered_buffers);
+                store_cached_buffers(path, fallback, treatment, &rendered_buffers);
                 backdrops.store_file(
-                    &path,
+                    path,
                     fallback,
                     treatment,
                     rendered_buffers.into_iter().chain(cached_buffers).collect(),
                 );
             }
             Err(error) => {
-                let _ = sender.send(BackgroundEvent::Failed {
+                let _ = sender.send(BackgroundEvent::WallpaperFailed {
+                    load,
                     error: error.to_string(),
                     elapsed_ms: render_started_at.elapsed().as_millis(),
                 });
@@ -105,7 +128,7 @@ pub(crate) fn spawn_loader(
     };
     thread::Builder::new()
         .name("veila-wallpaper".into())
-        .spawn(load)
+        .spawn(task)
         .map(drop)
 }
 
