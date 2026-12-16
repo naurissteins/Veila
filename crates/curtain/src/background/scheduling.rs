@@ -228,6 +228,9 @@ impl CurtainApp {
         for (index, buffer) in updates {
             let surface = &mut self.lock_surfaces[index];
             surface.background = Some(buffer);
+            surface
+                .pending_redraw
+                .request(crate::state::RedrawKind::Full);
             surface.scene_base = None;
             surface.scene_base_revision = 0;
             surface.scene_base_has_layers = false;
