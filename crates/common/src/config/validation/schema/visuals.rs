@@ -31,6 +31,7 @@ const INPUT: &[KeyRule] = &[
     key("reveal_hint", Schema::Any),
     key("reveal_on_motion", Schema::Any),
     key("hide_after_seconds", Schema::Any),
+    key("fade_duration_ms", Schema::Any),
     key("font_family", Schema::Any),
     key("font_weight", Schema::Any),
     key("font_style", Schema::Any),

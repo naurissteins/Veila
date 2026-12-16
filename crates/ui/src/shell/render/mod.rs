@@ -59,8 +59,8 @@ impl RenderContext<'_> {
             self.theme.input.height,
             self.theme.avatar.size,
         );
-        let identity_visible = self.shell.identity_visible();
-        let input_visible = self.shell.input_visible();
+        let identity_visible = self.shell.identity_present();
+        let input_visible = self.shell.input_present();
         let text_blocks = self.scene_text_blocks(metrics);
         let status_mode_external = self.theme.status.mode == StatusDisplayMode::External;
         let floating_avatar = self.theme.avatar.enabled && self.theme.avatar.position.is_some();
@@ -300,8 +300,8 @@ impl RenderContext<'_> {
     }
 
     fn scene_text_blocks(&self, metrics: SceneMetrics) -> SceneTextBlocks {
-        let identity_visible = self.shell.identity_visible();
-        let input_visible = self.shell.input_visible();
+        let identity_present = self.shell.identity_present();
+        let input_present = self.shell.input_present();
         let status_mode_external = self.theme.status.mode == StatusDisplayMode::External;
         let clock_text = self.shell.clock.primary_text(self.theme.clock.style);
         let clock_secondary_text = self.shell.clock.secondary_text(self.theme.clock.style);
@@ -315,12 +315,14 @@ impl RenderContext<'_> {
         let username_text = self.shell.username_text.as_deref();
         let username_style = self.username_text_style();
         let placeholder_style = self.placeholder_text_style();
-        let status_text = if input_visible && status_mode_external {
+        let status_text = if input_present && status_mode_external {
             self.status_text()
         } else {
-            (!input_visible).then(|| self.status_text()).flatten()
+            (!input_present).then(|| self.status_text()).flatten()
         };
-        let hidden_reveal_hint = self.shell.hidden_reveal_hint();
+        let hidden_reveal_hint = (!input_present)
+            .then(|| self.shell.hidden_reveal_hint())
+            .flatten();
         let status_style = if hidden_reveal_hint.is_some() && status_text.is_none() {
             self.reveal_text_style()
         } else {
@@ -353,12 +355,12 @@ impl RenderContext<'_> {
                 clock_meridiem_y,
                 date_text: self.theme.date.enabled.then_some(date_text),
                 date_style,
-                username_text: identity_visible
+                username_text: identity_present
                     .then_some(())
                     .and(self.theme.username.enabled.then_some(()))
                     .and(username_text),
                 username_style,
-                placeholder_text: input_visible
+                placeholder_text: input_present
                     .then_some(())
                     .and(self.theme.placeholder.enabled.then_some(()))
                     .map(|_| {
@@ -369,7 +371,7 @@ impl RenderContext<'_> {
                         }
                     }),
                 placeholder_style,
-                status_text: if input_visible {
+                status_text: if input_present {
                     if status_mode_external
                         && !matches!(
                             self.shell.status,

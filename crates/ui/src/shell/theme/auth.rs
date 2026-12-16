@@ -22,6 +22,7 @@ pub struct InputTheme {
     pub reveal_mode: InputRevealMode,
     pub reveal_on_motion: bool,
     pub hide_after: Option<std::time::Duration>,
+    pub fade_duration: std::time::Duration,
     pub position: Option<WidgetPosition>,
     pub width: Option<i32>,
     pub height: Option<i32>,
@@ -46,6 +47,7 @@ impl InputTheme {
             reveal_mode: config.visuals.input_reveal_mode(),
             reveal_on_motion: config.visuals.input_reveal_on_motion(),
             hide_after: config.visuals.input_hide_after(),
+            fade_duration: config.visuals.input_fade_duration(),
             position: resolve_position(
                 config.visuals.input_position(),
                 HorizontalAlign::Center,

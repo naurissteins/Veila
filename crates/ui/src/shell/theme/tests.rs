@@ -25,6 +25,7 @@ fn input_alpha_uses_rgba_values() {
         reveal_hint: None,
         reveal_on_motion: None,
         hide_after_seconds: None,
+        fade_duration_ms: Some(250),
         font_family: Some(String::from("Geom")),
         font_weight: Some(600),
         font_style: Some(FontStyle::Italic),
@@ -351,6 +352,10 @@ fn input_alpha_uses_rgba_values() {
     assert_eq!(theme.reveal.font_weight, Some(500));
     assert_eq!(theme.reveal.font_style, Some(FontStyle::Italic));
     assert_eq!(theme.reveal.font_size, Some(18));
+    assert_eq!(
+        theme.input.fade_duration,
+        std::time::Duration::from_millis(250)
+    );
     assert_eq!(theme.input.font_family.as_deref(), Some("Geom"));
     assert_eq!(theme.input.font_weight, Some(600));
     assert_eq!(theme.input.font_style, Some(FontStyle::Italic));
