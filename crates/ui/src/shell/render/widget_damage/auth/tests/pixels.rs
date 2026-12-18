@@ -149,6 +149,38 @@ fn fading_input_partial_auth_updates_match_full_frames() {
 }
 
 #[test]
+fn hovering_or_pressing_the_eye_at_one_percent_keeps_the_chip_dim() {
+    let mut shell = shell(
+        "[visuals.input]\nreveal_on_interaction=true\nfade_duration_ms=100\n\
+         [visuals.eye]\nenabled=true\n",
+    );
+    let started_at = shell.auth_fade.expect("reveal starts a fade").started_at;
+    shell.advance_animated_state_at(started_at + std::time::Duration::from_millis(1));
+    assert_eq!(shell.auth_fade_opacity(), 1);
+    let base = SoftwareBuffer::solid(FrameSize::new(960, 640), ClearColor::opaque(0, 0, 0))
+        .expect("frame");
+    let mut normal = base.clone();
+    shell.render_overlay(&mut normal);
+    for pressed in [false, true] {
+        let mut active = base.clone();
+        shell.reveal_toggle_hovered = true;
+        shell.reveal_toggle_pressed = pressed;
+        shell.render_overlay(&mut active);
+        let max_change = normal
+            .pixels()
+            .iter()
+            .zip(active.pixels())
+            .map(|(from, to)| from.abs_diff(*to))
+            .max()
+            .unwrap_or_default();
+        assert!(
+            max_change <= 5,
+            "chip changed by {max_change} at 1% opacity"
+        );
+    }
+}
+
+#[test]
 fn overlapping_clock_typing_uses_full_frame_and_preserves_clock_pixels() {
     let config = "[visuals.input]\nhalign='left'\nvalign='top'\nx=24\ny=32\nwidth=650\n";
     for units in [120, 150, 180, 240] {

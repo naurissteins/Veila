@@ -181,14 +181,26 @@ impl ShellState {
                 (fade.started_at + self.theme.input.fade_duration).saturating_duration_since(now);
             remaining.min(Duration::from_millis(AUTH_FADE_FRAME_INTERVAL_MS))
         });
+        let auth_hide = self
+            .auth_hide_deadline
+            .filter(|_| matches!(self.status, ShellStatus::Idle))
+            .map(|deadline| deadline.saturating_duration_since(now));
         let confirmation = self
             .power_confirmation
             .map(|confirmation| confirmation.expires_at.saturating_duration_since(now));
 
-        [next_minute, pending, retry, fade, auth_fade, confirmation]
-            .into_iter()
-            .flatten()
-            .min()
+        [
+            next_minute,
+            pending,
+            retry,
+            fade,
+            auth_fade,
+            auth_hide,
+            confirmation,
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     pub(super) fn now_playing_fade_progress(&self) -> Option<u8> {
