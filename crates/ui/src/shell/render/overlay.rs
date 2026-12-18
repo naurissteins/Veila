@@ -1,6 +1,8 @@
 use veila_renderer::{
-    FrameSize, PixelBuffer,
-    shape::{Rect, fill_rect},
+    ClearColor, FrameSize, PixelBuffer,
+    icon::IconStyle,
+    shape::{PillStyle, Rect, fill_rect},
+    text::{TextBlock, TextStyle},
 };
 
 use super::super::ShellStatus;
@@ -497,28 +499,31 @@ impl RenderContext<'_> {
         placeholder: Option<veila_renderer::text::TextBlock>,
         dynamic: bool,
     ) {
+        if !dynamic {
+            return;
+        }
+        let fade = self.shell.auth_fade_opacity();
+        if fade == 0 {
+            return;
+        }
         let revealed_secret = if (self.shell.reveal_secret || self.shell.challenge_echo_on())
             && !self.shell.secret.is_empty()
         {
             Some(self.text_layout_cache.borrow().revealed_secret_block(
                 self.shell.secret.expose(),
-                self.revealed_secret_text_style(),
+                fade_text_style(self.revealed_secret_text_style(), fade),
                 rect.width.saturating_sub(92) as u32,
             ))
         } else {
             None
         };
-        let inline_status = if dynamic {
-            self.inline_input_status_text().map(|text| {
-                self.text_layout_cache.borrow_mut().input_status_block(
-                    &text,
-                    self.input_status_text_style(),
-                    rect.width.saturating_sub(92) as u32,
-                )
-            })
-        } else {
-            None
-        };
+        let inline_status = self.inline_input_status_text().map(|text| {
+            self.text_layout_cache.borrow_mut().input_status_block(
+                &text,
+                fade_text_style(self.input_status_text_style(), fade),
+                rect.width.saturating_sub(92) as u32,
+            )
+        });
         let right_adornment = if matches!(self.shell.status, ShellStatus::Challenge { .. }) {
             InputRightAdornment::None
         } else if let Some(phase) = self.shell.pending_spinner_phase() {
@@ -540,25 +545,30 @@ impl RenderContext<'_> {
         } else {
             InputRightAdornment::None
         };
+        let right_adornment = fade_right_adornment(right_adornment, fade);
+        let placeholder = placeholder.map(|mut block| {
+            fade_text_block(&mut block, fade);
+            block
+        });
+        let mut shell_style = self.input_style();
+        let mut mask_style = self.mask_style();
+        if fade < 100 {
+            shell_style = fade_pill_style(shell_style, fade);
+            mask_style.bullet = fade_color(mask_style.bullet, fade);
+        }
         let widget = InputWidget {
             rect,
             secret_len: self.shell.displayed_secret_len(),
             focused: self.shell.focused,
-            shell_style: self.input_style(),
-            mask_style: self.mask_style(),
+            shell_style,
+            mask_style,
             placeholder,
             revealed_secret,
             inline_status,
             right_adornment,
         };
-        if dynamic {
-            if self.input_shell_is_dynamic() {
-                draw_input_shell(buffer, widget.rect, widget.shell_style);
-            }
-            draw_input_content(buffer, &widget);
-        } else if !self.input_shell_is_dynamic() {
-            draw_input_shell(buffer, widget.rect, widget.shell_style);
-        }
+        draw_input_shell(buffer, widget.rect, widget.shell_style);
+        draw_input_content(buffer, &widget);
     }
 
     pub(crate) fn reveal_toggle_rect_for_frame(
@@ -668,16 +678,6 @@ impl RenderContext<'_> {
         }
     }
 
-    fn input_shell_is_dynamic(&self) -> bool {
-        self.shell.secret_selected
-            || matches!(
-                self.shell.status,
-                ShellStatus::Rejected { .. }
-                    | ShellStatus::Challenge { .. }
-                    | ShellStatus::Notice { .. }
-            )
-    }
-
     fn fingerprint_status_text(&self) -> Option<String> {
         match self.shell.fingerprint_status.as_ref()? {
             veila_common::FingerprintStatus::Ready => {
@@ -699,6 +699,72 @@ impl RenderContext<'_> {
             }
             veila_common::FingerprintStatus::Error => Some(String::from("Fingerprint error")),
         }
+    }
+}
+
+fn fade_color(color: ClearColor, fade: u8) -> ClearColor {
+    if fade >= 100 {
+        return color;
+    }
+    color.with_alpha(((u16::from(color.alpha) * u16::from(fade)) / 100) as u8)
+}
+
+fn fade_text_style(mut style: TextStyle, fade: u8) -> TextStyle {
+    if fade < 100 {
+        style.color = fade_color(style.color, fade);
+    }
+    style
+}
+
+fn fade_text_block(block: &mut TextBlock, fade: u8) {
+    if fade < 100 {
+        block.style.color = fade_color(block.style.color, fade);
+    }
+}
+
+fn fade_pill_style(mut style: PillStyle, fade: u8) -> PillStyle {
+    if fade >= 100 {
+        return style;
+    }
+    style.fill = fade_color(style.fill, fade);
+    if let Some(border) = style.border.as_mut() {
+        border.color = fade_color(border.color, fade);
+    }
+    if let Some(shadow) = style.shadow.as_mut() {
+        shadow.color = fade_color(shadow.color, fade);
+    }
+    style
+}
+
+fn fade_icon_style(mut style: IconStyle, fade: u8) -> IconStyle {
+    style.color = fade_color(style.color, fade);
+    style
+}
+
+fn fade_right_adornment(adornment: InputRightAdornment, fade: u8) -> InputRightAdornment {
+    if fade >= 100 {
+        return adornment;
+    }
+    match adornment {
+        InputRightAdornment::None => InputRightAdornment::None,
+        InputRightAdornment::Toggle {
+            hovered,
+            pressed,
+            reveal_secret,
+            style,
+        } => InputRightAdornment::Toggle {
+            hovered,
+            pressed,
+            reveal_secret,
+            style: fade_icon_style(style, fade),
+        },
+        InputRightAdornment::Spinner { phase, style } => InputRightAdornment::Spinner {
+            phase,
+            style: fade_icon_style(style, fade),
+        },
+        InputRightAdornment::CapsLock { style } => InputRightAdornment::CapsLock {
+            style: fade_icon_style(style, fade),
+        },
     }
 }
 

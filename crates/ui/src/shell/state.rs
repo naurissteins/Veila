@@ -1,6 +1,7 @@
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
+    time::Instant,
 };
 
 use veila_common::{
@@ -9,7 +10,7 @@ use veila_common::{
 use veila_renderer::{RenderScale, avatar::AvatarAsset, cover::CoverArtAsset};
 
 use super::{
-    ClockState, NowPlayingTransition, ShellMode, ShellState, ShellStatus, ShellTheme,
+    AuthFade, ClockState, NowPlayingTransition, ShellMode, ShellState, ShellStatus, ShellTheme,
     TextLayoutCache,
     avatar::{load_avatar, username_text},
     battery::widget_data as battery_widget_data,
@@ -70,7 +71,7 @@ impl ShellState {
             return Some(variant.clone());
         }
         let variant = format!(
-            "static-scene:v4:fonts:{}:scale:{}:theme:{:?}:hint:{:?}:reveal-hint:{:?}:username:{:?}:auth-revealed:{}:focused:{}:avatar:{}",
+            "static-scene:v5:fonts:{}:scale:{}:theme:{:?}:hint:{:?}:reveal-hint:{:?}:username:{:?}:auth-revealed:{}:identity-present:{}:input-present:{}:focused:{}:avatar:{}",
             veila_renderer::text::font_cache_key(),
             if scale.is_integer() {
                 format!("{}", scale.units() / 120)
@@ -82,6 +83,8 @@ impl ShellState {
             self.reveal_hint_text,
             self.username_text,
             self.auth_revealed,
+            self.identity_present(),
+            self.input_present(),
             self.focused,
             self.avatar.cache_key(),
         );
@@ -280,6 +283,8 @@ impl ShellState {
         avatar: AvatarAsset,
     ) -> Self {
         let reveal_hint_text = theme.reveal.text.clone();
+        let auth_revealed = !theme.input.reveal_on_interaction;
+        let auth_opacity = if auth_revealed { 100 } else { 0 };
         Self {
             mode: ShellMode::Rich,
             secret: Secret::new(),
@@ -292,7 +297,9 @@ impl ShellState {
             power_status_text: None,
             fingerprint_status: None,
             reveal_secret: false,
-            auth_revealed: !theme.input.reveal_on_interaction,
+            auth_revealed,
+            auth_opacity,
+            auth_fade: None,
             hide_after: theme.input.hide_after,
             auth_hide_deadline: None,
             reveal_on_motion: theme.input.reveal_on_motion,
@@ -519,8 +526,12 @@ impl ShellState {
             .filter(|hint| !hint.trim().is_empty())
             .unwrap_or_else(|| String::from("Type your password to unlock"));
         self.reveal_hint_text = self.theme.reveal.text.clone();
+        self.auth_fade = None;
         if !reveal_on_interaction {
             self.auth_revealed = true;
+            self.auth_opacity = 100;
+        } else {
+            self.auth_opacity = if self.auth_revealed { 100 } else { 0 };
         }
         if !self.theme.eye.enabled {
             self.reveal_secret = false;
@@ -551,6 +562,8 @@ impl ShellState {
 
         self.mode = ShellMode::Emergency;
         self.auth_revealed = true;
+        self.auth_opacity = 100;
+        self.auth_fade = None;
         self.reveal_secret = false;
         self.reveal_toggle_hovered = false;
         self.reveal_toggle_pressed = false;
@@ -563,8 +576,20 @@ impl ShellState {
             || self.theme.input.reveal_mode == InputRevealMode::Input
     }
 
+    pub(super) fn identity_present(&self) -> bool {
+        self.identity_visible() || self.auth_fade.is_some()
+    }
+
     pub(super) fn input_visible(&self) -> bool {
         self.auth_revealed || !self.theme.input.reveal_on_interaction
+    }
+
+    pub(super) fn input_present(&self) -> bool {
+        self.input_visible() || self.auth_fade.is_some()
+    }
+
+    pub(super) fn auth_fade_opacity(&self) -> u8 {
+        self.auth_opacity
     }
 
     pub(super) fn set_secret_selected(&mut self, selected: bool) -> bool {
@@ -593,8 +618,23 @@ impl ShellState {
         }
 
         self.auth_revealed = true;
+        self.start_auth_fade(100, Instant::now());
         self.bump_static_scene_revision();
         true
+    }
+
+    fn start_auth_fade(&mut self, to: u8, now: Instant) {
+        if self.theme.input.fade_duration.is_zero() || self.auth_opacity == to {
+            self.auth_opacity = to;
+            self.auth_fade = None;
+            return;
+        }
+
+        self.auth_fade = Some(AuthFade {
+            from: self.auth_opacity,
+            to,
+            started_at: now,
+        });
     }
 
     pub(super) fn hide_auth(&mut self) -> bool {
@@ -607,7 +647,17 @@ impl ShellState {
         self.reveal_secret = false;
         self.reveal_toggle_hovered = false;
         self.reveal_toggle_pressed = false;
-        self.bump_static_scene_revision();
+        if self.theme.input.fade_duration.is_zero() || self.auth_opacity == 0 {
+            self.auth_opacity = 0;
+            self.auth_fade = None;
+            self.bump_static_scene_revision();
+        } else {
+            self.auth_fade = Some(AuthFade {
+                from: self.auth_opacity,
+                to: 0,
+                started_at: Instant::now(),
+            });
+        }
         true
     }
 

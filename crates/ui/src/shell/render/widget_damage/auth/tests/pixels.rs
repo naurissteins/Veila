@@ -1,4 +1,4 @@
-use crate::shell::{ShellKey, ShellState, ShellTheme};
+use crate::shell::{ShellAnimationUpdate, ShellKey, ShellState, ShellTheme, WidgetRegions};
 use veila_common::{AppConfig, NowPlayingSnapshot, WeatherCondition, WeatherSnapshot, WeatherUnit};
 use veila_renderer::{ClearColor, FrameSize, RenderScale, SoftwareBuffer, copy_rect_from};
 
@@ -77,6 +77,75 @@ fn verify_change(
         .zip(expected.pixels())
         .position(|(a, b)| a != b);
     assert_eq!(mismatch, None, "first differing byte at scale {units}");
+}
+
+fn assert_partial_auth_frame_matches_full(
+    shell: &mut ShellState,
+    base: &SoftwareBuffer,
+    actual: &mut SoftwareBuffer,
+    previous: &mut WidgetRegions,
+    scale: RenderScale,
+) {
+    let size = base.size();
+    let current = shell.widget_regions_at_scale(size, scale);
+    let WidgetDamage::Region(rect) = current.auth_damage_since(*previous) else {
+        panic!("fade frame must stay a partial auth update");
+    };
+    let mut expected = base.clone();
+    shell.render_dynamic_overlay_at_scale(&mut expected, scale);
+    copy_rect_from(base, actual, rect).unwrap();
+    shell.render_auth_dirty_overlay_at_scale(actual, scale);
+    assert_eq!(actual.pixels(), expected.pixels());
+    *previous = current;
+}
+
+#[test]
+fn fading_input_partial_auth_updates_match_full_frames() {
+    let mut shell = shell(
+        "[visuals.input]\nreveal_on_interaction=true\nfade_duration_ms=100\n\
+         halign='left'\nvalign='bottom'\nx=24\ny=-32\n\
+         [visuals.reveal]\nmode='hidden'\n\
+         [visuals.clock]\nenabled=false\n[visuals.date]\nenabled=false\n",
+    );
+    let started_at = shell.auth_fade.expect("typing starts a fade").started_at;
+    let scale = RenderScale::from_units(150);
+    let size = scale.frame_size(FrameSize::new(960, 640));
+    let mut base = SoftwareBuffer::solid(size, ClearColor::opaque(9, 12, 20)).unwrap();
+    shell.render_static_overlay_at_scale(&mut base, scale);
+    let mut previous = shell.widget_regions_at_scale(size, scale);
+    let mut actual = base.clone();
+    shell.render_dynamic_overlay_at_scale(&mut actual, scale);
+
+    assert_eq!(
+        shell.advance_animated_state_at(started_at + std::time::Duration::from_millis(50)),
+        ShellAnimationUpdate::AuthDirty
+    );
+    assert_eq!(shell.auth_fade_opacity(), 50);
+    assert_partial_auth_frame_matches_full(&mut shell, &base, &mut actual, &mut previous, scale);
+
+    assert_eq!(
+        shell.advance_animated_state_at(started_at + std::time::Duration::from_millis(100)),
+        ShellAnimationUpdate::AuthDirty
+    );
+    assert_eq!(shell.auth_fade_opacity(), 100);
+    assert_partial_auth_frame_matches_full(&mut shell, &base, &mut actual, &mut previous, scale);
+
+    let revision = shell.static_scene_revision();
+    assert!(shell.hide_auth());
+    assert_eq!(shell.static_scene_revision(), revision);
+    let hide_started_at = shell.auth_fade.expect("hide starts a fade").started_at;
+    assert_eq!(
+        shell.advance_animated_state_at(hide_started_at + std::time::Duration::from_millis(25)),
+        ShellAnimationUpdate::AuthDirty
+    );
+    assert_eq!(shell.auth_fade_opacity(), 75);
+    assert_partial_auth_frame_matches_full(&mut shell, &base, &mut actual, &mut previous, scale);
+
+    assert_eq!(
+        shell.advance_animated_state_at(hide_started_at + std::time::Duration::from_millis(100)),
+        ShellAnimationUpdate::Full
+    );
+    assert!(shell.static_scene_revision() > revision);
 }
 
 #[test]

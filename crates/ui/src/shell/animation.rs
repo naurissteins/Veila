@@ -4,6 +4,7 @@ use super::{ShellAnimationUpdate, ShellState, ShellStatus, avatar::current_retry
 
 const DEFAULT_NOW_PLAYING_FADE_DURATION_MS: u64 = 450;
 const ACTIVE_ANIMATION_POLL_INTERVAL_MS: u64 = 80;
+const AUTH_FADE_FRAME_INTERVAL_MS: u64 = 16;
 
 #[cfg(test)]
 mod tests;
@@ -17,7 +18,7 @@ impl ShellState {
         self.advance_animated_state_at(Instant::now())
     }
 
-    fn advance_animated_state_at(&mut self, now: Instant) -> ShellAnimationUpdate {
+    pub(super) fn advance_animated_state_at(&mut self, now: Instant) -> ShellAnimationUpdate {
         let header_changed =
             (self.theme.clock.enabled || self.theme.date.enabled) && self.clock.refresh();
         let indicators_changed = self.clear_expired_power_confirmation(now);
@@ -38,6 +39,7 @@ impl ShellState {
         }
         let widget_update =
             widget_animation_update(header_changed, media_changed, indicators_changed);
+        let auth_update = self.advance_auth_fade_at(now);
         if let ShellStatus::Pending {
             started_at,
             visible_after,
@@ -54,13 +56,14 @@ impl ShellState {
             let phase = spinner_phase(*started_at, now);
             let phase_changed = phase != *displayed_phase;
             *displayed_phase = phase;
-            return if widget_update != ShellAnimationUpdate::None {
+            let status_update = if widget_update != ShellAnimationUpdate::None {
                 ShellAnimationUpdate::Full
             } else if phase_changed || status_became_visible {
                 ShellAnimationUpdate::AuthDirty
             } else {
                 ShellAnimationUpdate::None
             };
+            return merge_animation_updates(status_update, auth_update);
         }
         let ShellStatus::Rejected {
             retry_until,
@@ -68,12 +71,12 @@ impl ShellState {
             ..
         } = &mut self.status
         else {
-            return widget_update;
+            return merge_animation_updates(widget_update, auth_update);
         };
 
         let next_display = retry_until.and_then(current_retry_seconds);
         if *displayed_retry_seconds == next_display {
-            return widget_update;
+            return merge_animation_updates(widget_update, auth_update);
         }
 
         *displayed_retry_seconds = next_display;
@@ -83,6 +86,33 @@ impl ShellState {
         }
 
         ShellAnimationUpdate::Full
+    }
+
+    fn advance_auth_fade_at(&mut self, now: Instant) -> ShellAnimationUpdate {
+        let Some(fade) = self.auth_fade else {
+            return ShellAnimationUpdate::None;
+        };
+        let duration = self.theme.input.fade_duration;
+        let elapsed = now.saturating_duration_since(fade.started_at);
+        if elapsed >= duration {
+            self.auth_fade = None;
+            self.auth_opacity = fade.to;
+            if fade.to == 0 {
+                self.bump_static_scene_revision();
+                return ShellAnimationUpdate::Full;
+            }
+            return ShellAnimationUpdate::AuthDirty;
+        }
+        let progress = ((elapsed.as_micros() * 100) / duration.as_micros()) as i32;
+        let from = i32::from(fade.from);
+        let to = i32::from(fade.to);
+        let opacity = (from + ((to - from) * progress) / 100).clamp(0, 100) as u8;
+        if opacity == self.auth_opacity {
+            ShellAnimationUpdate::None
+        } else {
+            self.auth_opacity = opacity;
+            ShellAnimationUpdate::AuthDirty
+        }
     }
 
     pub(super) fn pending_spinner_phase(&self) -> Option<u8> {
@@ -146,11 +176,16 @@ impl ShellState {
                 .saturating_sub(elapsed)
                 .min(phase_remaining)
         });
+        let auth_fade = self.auth_fade.as_ref().map(|fade| {
+            let remaining =
+                (fade.started_at + self.theme.input.fade_duration).saturating_duration_since(now);
+            remaining.min(Duration::from_millis(AUTH_FADE_FRAME_INTERVAL_MS))
+        });
         let confirmation = self
             .power_confirmation
             .map(|confirmation| confirmation.expires_at.saturating_duration_since(now));
 
-        [next_minute, pending, retry, fade, confirmation]
+        [next_minute, pending, retry, fade, auth_fade, confirmation]
             .into_iter()
             .flatten()
             .min()
@@ -175,6 +210,20 @@ impl ShellState {
                 .unwrap_or(DEFAULT_NOW_PLAYING_FADE_DURATION_MS)
                 .clamp(1, 10_000),
         )
+    }
+}
+
+fn merge_animation_updates(
+    first: ShellAnimationUpdate,
+    second: ShellAnimationUpdate,
+) -> ShellAnimationUpdate {
+    use ShellAnimationUpdate::{AuthDirty, Full, None, Widget};
+    match (first, second) {
+        (None, update) | (update, None) => update,
+        (Full, _) | (_, Full) => Full,
+        (AuthDirty, AuthDirty) => AuthDirty,
+        (Widget(left), Widget(right)) if left == right => Widget(left),
+        _ => Full,
     }
 }
 

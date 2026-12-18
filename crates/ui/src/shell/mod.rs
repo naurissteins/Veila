@@ -101,6 +101,13 @@ struct NowPlayingTransition {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct AuthFade {
+    from: u8,
+    to: u8,
+    started_at: Instant,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct PowerConfirmation {
     action: PowerAction,
     expires_at: Instant,
@@ -128,6 +135,8 @@ pub struct ShellState {
     fingerprint_status: Option<FingerprintStatus>,
     reveal_secret: bool,
     auth_revealed: bool,
+    auth_opacity: u8,
+    auth_fade: Option<AuthFade>,
     hide_after: Option<std::time::Duration>,
     auth_hide_deadline: Option<std::time::Instant>,
     reveal_on_motion: bool,

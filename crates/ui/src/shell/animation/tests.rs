@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ClockTheme, DateTheme, ShellKey, ShellTheme};
+use crate::{ClockTheme, DateTheme, InputTheme, ShellKey, ShellTheme};
 
 fn pending_shell() -> (ShellState, Instant) {
     let theme = ShellTheme {
@@ -69,6 +69,107 @@ fn delayed_status_appears_between_spinner_frames() {
         shell.next_animation_in(now),
         Some(Duration::from_millis(40))
     );
+}
+
+fn fade_shell(duration_ms: u64) -> ShellState {
+    let theme = ShellTheme {
+        clock: ClockTheme {
+            enabled: false,
+            ..ShellTheme::default().clock
+        },
+        date: DateTheme {
+            enabled: false,
+            ..ShellTheme::default().date
+        },
+        input: InputTheme {
+            reveal_on_interaction: true,
+            fade_duration: Duration::from_millis(duration_ms),
+            ..ShellTheme::default().input
+        },
+        ..ShellTheme::default()
+    };
+    ShellState::new(theme, None, None, true)
+}
+
+#[test]
+fn auth_fade_in_and_out_interpolate_opacity_and_schedule_frames() {
+    let mut shell = fade_shell(100);
+    shell.handle_key(ShellKey::Character('a'));
+    let fade = shell.auth_fade.expect("reveal starts a fade");
+    assert_eq!((fade.from, fade.to), (0, 100));
+    assert_eq!(shell.auth_fade_opacity(), 0);
+    let started_at = fade.started_at;
+
+    assert_eq!(
+        shell.next_animation_in(started_at),
+        Some(Duration::from_millis(16))
+    );
+    assert_eq!(
+        shell.advance_animated_state_at(started_at),
+        ShellAnimationUpdate::None
+    );
+    assert_eq!(
+        shell.advance_animated_state_at(started_at + Duration::from_millis(50)),
+        ShellAnimationUpdate::AuthDirty
+    );
+    assert_eq!(shell.auth_fade_opacity(), 50);
+    assert!(shell.input_present());
+    assert_eq!(
+        shell.next_animation_in(started_at + Duration::from_millis(50)),
+        Some(Duration::from_millis(16))
+    );
+    assert_eq!(
+        shell.advance_animated_state_at(started_at + Duration::from_millis(100)),
+        ShellAnimationUpdate::AuthDirty
+    );
+    assert_eq!(shell.auth_fade_opacity(), 100);
+    assert!(shell.auth_fade.is_none());
+    assert!(shell.input_present());
+    assert!(
+        shell
+            .next_animation_in(started_at + Duration::from_millis(100))
+            .is_none()
+    );
+
+    let revision = shell.static_scene_revision();
+    assert!(shell.hide_auth());
+    assert!(!shell.input_visible());
+    assert!(shell.input_present());
+    assert_eq!(shell.static_scene_revision(), revision);
+    assert_eq!(shell.auth_fade_opacity(), 100);
+    let fade = shell.auth_fade.expect("hide starts a fade");
+    assert_eq!((fade.from, fade.to), (100, 0));
+    let hide_started_at = fade.started_at;
+
+    assert_eq!(
+        shell.advance_animated_state_at(hide_started_at + Duration::from_millis(50)),
+        ShellAnimationUpdate::AuthDirty
+    );
+    assert_eq!(shell.auth_fade_opacity(), 50);
+    assert!(shell.input_present());
+    assert_eq!(
+        shell.advance_animated_state_at(hide_started_at + Duration::from_millis(100)),
+        ShellAnimationUpdate::Full
+    );
+    assert_eq!(shell.auth_fade_opacity(), 0);
+    assert!(shell.auth_fade.is_none());
+    assert!(!shell.input_present());
+    assert!(shell.static_scene_revision() > revision);
+}
+
+#[test]
+fn zero_fade_duration_keeps_input_changes_instant() {
+    let mut shell = fade_shell(0);
+    shell.handle_key(ShellKey::Character('a'));
+    assert_eq!(shell.auth_fade_opacity(), 100);
+    assert!(shell.auth_fade.is_none());
+
+    let revision = shell.static_scene_revision();
+    assert!(shell.hide_auth());
+    assert_eq!(shell.auth_fade_opacity(), 0);
+    assert!(shell.auth_fade.is_none());
+    assert!(!shell.input_present());
+    assert!(shell.static_scene_revision() > revision);
 }
 
 #[test]

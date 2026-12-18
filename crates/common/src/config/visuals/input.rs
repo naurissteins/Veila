@@ -13,6 +13,8 @@ pub struct InputVisualConfig {
     pub reveal_on_motion: Option<bool>,
     /// Masque le champ après N secondes sans interaction (None = jamais).
     pub hide_after_seconds: Option<u64>,
+    /// Durée du fondu du champ à l'apparition et à la disparition (0 = instantané).
+    pub fade_duration_ms: Option<u16>,
     pub font_family: Option<String>,
     pub font_weight: Option<u16>,
     pub font_style: Option<FontStyle>,
@@ -37,6 +39,7 @@ impl Default for InputVisualConfig {
             reveal_hint: Some(String::from(DEFAULT_REVEAL_HINT)),
             reveal_on_motion: None,
             hide_after_seconds: None,
+            fade_duration_ms: Some(180),
             font_family: Some(super::default_google_sans_flex_font_family()),
             font_weight: Some(400),
             font_style: Some(FontStyle::Normal),
@@ -137,6 +140,12 @@ impl super::VisualConfig {
             .hide_after_seconds
             .filter(|seconds| *seconds > 0)
             .map(std::time::Duration::from_secs)
+    }
+
+    pub fn input_fade_duration(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(u64::from(
+            self.input.fade_duration_ms.unwrap_or(180).min(2_000),
+        ))
     }
 
     pub fn input_reveal_mode(&self) -> InputRevealMode {
