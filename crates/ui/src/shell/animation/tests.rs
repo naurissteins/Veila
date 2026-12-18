@@ -92,6 +92,24 @@ fn fade_shell(duration_ms: u64) -> ShellState {
 }
 
 #[test]
+fn idle_auth_hide_deadline_wakes_the_event_loop() {
+    let mut shell = fade_shell(100);
+    let now = Instant::now();
+    let deadline = now + Duration::from_secs(1);
+    shell.auth_hide_deadline = Some(deadline);
+
+    assert_eq!(shell.next_animation_in(now), Some(Duration::from_secs(1)));
+    assert_eq!(shell.next_animation_in(deadline), Some(Duration::ZERO));
+
+    let (mut pending, started_at) = pending_shell();
+    pending.auth_hide_deadline = Some(started_at);
+    assert_eq!(
+        pending.next_animation_in(started_at),
+        Some(Duration::from_millis(80))
+    );
+}
+
+#[test]
 fn auth_fade_in_and_out_interpolate_opacity_and_schedule_frames() {
     let mut shell = fade_shell(100);
     shell.handle_key(ShellKey::Character('a'));

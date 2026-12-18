@@ -224,7 +224,7 @@ pub(super) fn draw_input_shell(buffer: &mut impl PixelBuffer, rect: Rect, style:
     draw_pill(buffer, rect, style);
 }
 
-pub(super) fn draw_input_content(buffer: &mut impl PixelBuffer, widget: &InputWidget) {
+pub(super) fn draw_input_content(buffer: &mut impl PixelBuffer, widget: &InputWidget, fade: u8) {
     let adornment_rect = (!matches!(widget.right_adornment, InputRightAdornment::None))
         .then(|| input_toggle_hitbox(widget.rect));
     let content_rect = input_content_rect(widget.rect, adornment_rect);
@@ -255,7 +255,7 @@ pub(super) fn draw_input_content(buffer: &mut impl PixelBuffer, widget: &InputWi
     }
 
     if let Some(adornment_rect) = adornment_rect {
-        draw_input_right_adornment(buffer, adornment_rect, &widget.right_adornment);
+        draw_input_right_adornment(buffer, adornment_rect, &widget.right_adornment, fade);
     }
 }
 
@@ -309,16 +309,21 @@ fn draw_toggle_icon(
     hovered: bool,
     pressed: bool,
     style: IconStyle,
+    fade: u8,
 ) {
     if hovered || pressed {
         let alpha = if pressed { 62 } else { 34 };
         let border_alpha = if pressed { 104 } else { 68 };
+        let fade_alpha = |alpha: u8| ((u16::from(alpha) * u16::from(fade)) / 100) as u8;
         draw_pill(
             buffer,
             hitbox,
-            PillStyle::new(style.color.with_alpha(alpha))
+            PillStyle::new(style.color.with_alpha(fade_alpha(alpha)))
                 .with_radius(hitbox.width / 2)
-                .with_border(BorderStyle::new(style.color.with_alpha(border_alpha), 1)),
+                .with_border(BorderStyle::new(
+                    style.color.with_alpha(fade_alpha(border_alpha)),
+                    1,
+                )),
         );
     }
 
@@ -334,6 +339,7 @@ fn draw_input_right_adornment(
     buffer: &mut impl PixelBuffer,
     hitbox: Rect,
     adornment: &InputRightAdornment,
+    fade: u8,
 ) {
     match adornment {
         InputRightAdornment::None => {}
@@ -342,7 +348,15 @@ fn draw_input_right_adornment(
             pressed,
             reveal_secret,
             style,
-        } => draw_toggle_icon(buffer, hitbox, *reveal_secret, *hovered, *pressed, *style),
+        } => draw_toggle_icon(
+            buffer,
+            hitbox,
+            *reveal_secret,
+            *hovered,
+            *pressed,
+            *style,
+            fade,
+        ),
         InputRightAdornment::Spinner { phase, style } => {
             draw_spinner_icon(buffer, hitbox, *phase, *style)
         }

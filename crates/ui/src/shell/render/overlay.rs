@@ -568,7 +568,7 @@ impl RenderContext<'_> {
             right_adornment,
         };
         draw_input_shell(buffer, widget.rect, widget.shell_style);
-        draw_input_content(buffer, &widget);
+        draw_input_content(buffer, &widget, fade);
     }
 
     pub(crate) fn reveal_toggle_rect_for_frame(
