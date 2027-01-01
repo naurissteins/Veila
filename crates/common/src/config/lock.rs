@@ -32,7 +32,7 @@ pub struct LockConfig {
     pub suspend_only_on_battery: bool,
     #[serde(default)]
     pub skip_suspend_while_media_playing: bool,
-    /// Délai (ms) pendant lequel les frappes sont ignorées après un resume.
+    /// Délai (ms) pendant lequel les frappes sont ignorées après un resume (0 = désactivé).
     #[serde(default = "default_resume_input_grace_ms")]
     pub resume_input_grace_ms: u64,
     #[serde(default)]

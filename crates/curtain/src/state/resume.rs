@@ -18,10 +18,10 @@ impl ResumeInputState {
         self.swallow_until = None;
     }
 
-    pub(crate) fn mark_resumed(&mut self) {
+    pub(crate) fn mark_resumed(&mut self, grace: Duration) {
         if self.armed {
             self.armed = false;
-            self.swallow_input_pending = true;
+            self.swallow_input_pending = !grace.is_zero();
             self.swallow_until = None;
         }
     }
@@ -56,21 +56,33 @@ mod tests {
 
     use super::ResumeInputState;
 
+    const GRACE: Duration = Duration::from_secs(1);
+
     #[test]
     fn arm_then_resume_arms_single_swallowed_input() {
         let mut state = ResumeInputState::new();
 
         state.arm();
-        state.mark_resumed();
+        state.mark_resumed(GRACE);
 
         assert!(state.swallow_input_pending());
+    }
+
+    #[test]
+    fn zero_grace_does_not_swallow_input() {
+        let mut state = ResumeInputState::new();
+
+        state.arm();
+        state.mark_resumed(Duration::ZERO);
+
+        assert!(!state.swallow_input_pending());
     }
 
     #[test]
     fn resume_without_arm_does_not_swallow_input() {
         let mut state = ResumeInputState::new();
 
-        state.mark_resumed();
+        state.mark_resumed(GRACE);
 
         assert!(!state.swallow_input_pending());
     }
@@ -80,7 +92,7 @@ mod tests {
         let mut state = ResumeInputState::new();
 
         state.arm();
-        state.mark_resumed();
+        state.mark_resumed(GRACE);
         state.arm();
 
         assert!(!state.swallow_input_pending());
