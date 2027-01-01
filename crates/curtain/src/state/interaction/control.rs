@@ -43,7 +43,7 @@ impl CurtainApp {
                 self.clear_auth_input_for_sleep(queue_handle);
             }
             ControlEvent::MarkResumed => {
-                self.resume_input.mark_resumed();
+                self.resume_input.mark_resumed(self.resume_input_grace);
                 // input can arrive between arming the guard and entering sleep
                 self.clear_auth_input_for_sleep(queue_handle);
                 if self.update_video_hold(VideoHold::Sleep, false) {
